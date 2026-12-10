@@ -7,6 +7,9 @@ em producao.
 ## Como funciona
 
 - A cada 15 min (e sob demanda), o workflow `monitor` bate em cada URL de [`sites.json`](sites.json).
+- Nao basta HTTP 200: se o site tem `expect` em `sites.json`, a pagina real precisa conter esse
+  texto. Assim uma pagina de desafio/manutencao servida como 200 (ex: anti-bot do host) nao engana
+  o monitor, que senao ficaria cego a uma queda real.
 - Faz 3 tentativas antes de considerar um site fora, para nao alarmar por soluco passageiro.
 - Grava o resultado em `history/<slug>.csv` (`data,codigo,tempo,up`).
 - Se um site cai, **abre uma issue** (rotulo `downtime:<slug>`). Voce recebe pela notificacao

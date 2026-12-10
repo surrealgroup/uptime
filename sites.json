@@ -2,11 +2,13 @@
   "sites": [
     {
       "name": "Surreal Group",
-      "url": "https://surrealgroup.com.br"
+      "url": "https://surrealgroup.com.br",
+      "expect": "Surreal Group"
     },
     {
       "name": "Commercial Group",
-      "url": "https://commercialgroup.com.br"
+      "url": "https://commercialgroup.com.br",
+      "expect": "Commercial Group"
     }
   ]
 }

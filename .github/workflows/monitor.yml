@@ -5,10 +5,13 @@ name: monitor
 # NAO publica nada e NAO toca em producao: so observa o site NO AR. O alerta por issue chega
 # pela notificacao do GitHub (e-mail) sem segredo nenhum.
 #
+# Blindagem: nao basta HTTP 200. Se o site tem "expect" em sites.json, a pagina real precisa
+# conter esse texto; assim uma pagina de desafio/manutencao servida como 200 (ex: cPGuard) NAO
+# engana o monitor (que senao ficaria cego a uma queda real).
+#
 # Alerta no celular (opcional, so dispara se o segredo existir; sem segredo = no-op seguro):
-#   - Discord: crie um Webhook num canal e salve a URL no segredo de repo DISCORD_WEBHOOK.
-#   - WhatsApp (via CallMeBot, servico terceiro gratis): registre seu numero no bot uma vez,
-#     e salve os segredos CALLMEBOT_PHONE (ex: +5527981214446) e CALLMEBOT_APIKEY.
+#   - Discord: Webhook de um canal salvo no segredo de repo DISCORD_WEBHOOK.
+#   - WhatsApp (via CallMeBot, servico terceiro gratis): segredos CALLMEBOT_PHONE e CALLMEBOT_APIKEY.
 #
 # Limite honesto: o cron do GitHub tem granularidade grossa (pode atrasar 5 a 15 min).
 on:
@@ -59,17 +62,23 @@ jobs:
           for i in $(seq 0 $((count-1))); do
             name="$(jq -r ".sites[$i].name" sites.json)"
             url="$(jq -r ".sites[$i].url" sites.json)"
+            expect="$(jq -r ".sites[$i].expect // empty" sites.json)"
             slug="$(printf '%s' "$name" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')"
 
-            # 3 tentativas com pausa, para nao disparar por soluco passageiro
-            code=000; tt=0
+            # 3 tentativas: precisa de HTTP 2xx/3xx E, se houver expect, o texto real na pagina
+            code=000; tt=0; up=0; motivo=""
             for a in 1 2 3; do
-              out="$(curl -sS -o /dev/null -w '%{http_code} %{time_total}' -L --max-time 25 "$url" 2>/dev/null || echo '000 0')"
-              code="${out%% *}"; tt="${out##* }"
-              case "$code" in 2*|3*) break;; esac
+              ct="$(curl -sS -L --max-time 25 -o body.html -w '%{http_code} %{time_total}' "$url" 2>/dev/null || echo '000 0')"
+              code="${ct%% *}"; tt="${ct##* }"
+              ok=0; case "$code" in 2*|3*) ok=1;; esac
+              if [ "$ok" = "1" ] && [ -n "$expect" ] && ! grep -qF "$expect" body.html; then
+                ok=0; motivo="HTTP $code mas a pagina esperada nao carregou (texto '$expect' ausente · possivel desafio/erro servido como $code)"
+              fi
+              if [ "$ok" = "1" ]; then up=1; motivo=""; break; fi
+              [ -z "$motivo" ] && motivo="sem resposta boa (ultimo HTTP $code)"
               sleep 5
             done
-            up=0; case "$code" in 2*|3*) up=1;; esac
+            rm -f body.html
             echo "$ts,$code,$tt,$up" >> "history/$slug.csv"
 
             num="$(gh issue list --state open --label "downtime:$slug" --json number --jq '.[0].number' 2>/dev/null || true)"
@@ -77,16 +86,16 @@ jobs:
               if [ -z "$num" ]; then
                 gh label create "downtime:$slug" --color B60205 --description "Site $name fora do ar" >/dev/null 2>&1 || true
                 gh issue create --title "monitor: $name fora do ar" --label "downtime:$slug" \
-                  --body "O monitor nao obteve resposta boa de $url em 3 tentativas as $ts (ultimo codigo HTTP: $code). Verifique o site no ar. Esta issue fecha sozinha quando o site voltar." >/dev/null 2>&1 || true
-                alerta "Site fora do ar: $name" "Sem resposta boa de $url as $ts (HTTP $code). Verifique."
+                  --body "Problema em $url as $ts: $motivo. Verifique o site no ar. Esta issue fecha sozinha quando o site voltar." >/dev/null 2>&1 || true
+                alerta "Site fora do ar: $name" "$url as $ts · $motivo"
               else
-                gh issue comment "$num" --body "Ainda fora as $ts (codigo $code)." >/dev/null 2>&1 || true
+                gh issue comment "$num" --body "Ainda fora as $ts: $motivo." >/dev/null 2>&1 || true
               fi
             else
               if [ -n "$num" ]; then
                 gh issue comment "$num" --body "Voltou as $ts (codigo $code, ${tt}s). Fechando." >/dev/null 2>&1 || true
                 gh issue close "$num" >/dev/null 2>&1 || true
-                alerta "Site voltou: $name" "$url respondeu HTTP $code em ${tt}s as $ts."
+                alerta "Site voltou: $name" "$url respondeu certo (HTTP $code em ${tt}s) as $ts."
               fi
             fi
             echo "$name -> HTTP $code (${tt}s) up=$up"
