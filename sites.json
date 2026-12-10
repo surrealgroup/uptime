@@ -9,6 +9,16 @@
       "name": "Commercial Group",
       "url": "https://commercialgroup.com.br",
       "expect": "Commercial Group"
+    },
+    {
+      "name": "SDR Commercial Group",
+      "url": "https://sdr.commercialgroup.com.br/",
+      "expect": "Conselho SDR"
+    },
+    {
+      "name": "Arquivo Surreal",
+      "url": "https://arquivo.surrealgroup.com.br/",
+      "expect": "Arquivo Surreal"
     }
   ]
 }

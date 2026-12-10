@@ -1,0 +1,24 @@
+name: probe-hub
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ver se o runner do GitHub enxerga o Hub (ou pega desafio cPGuard)
+        run: |
+          set -uo pipefail
+          UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          for u in \
+            https://surrealgroup.com.br/hub/ \
+            https://surrealgroup.com.br/pulso/ \
+            https://surrealgroup.com.br/hub/copy/ \
+            https://surrealgroup.com.br/hub/cliente/ \
+            https://surrealgroup.com.br/nucleo/ ; do
+            body="$(curl -sS -L --max-time 25 -A "$UA" "$u" 2>/dev/null || true)"
+            code="$(curl -sS -o /dev/null -w '%{http_code}' -L --max-time 25 -A "$UA" "$u" 2>/dev/null || echo 000)"
+            bytes="$(printf '%s' "$body" | wc -c | tr -d ' ')"
+            title="$(printf '%s' "$body" | tr -d '\n' | grep -oiE '<title>[^<]*</title>' | head -1 | sed 's/<[^>]*>//g')"
+            ch=nao; printf '%s' "$body" | grep -qiE 'security check|cpguard|just a moment|challenge-platform' && ch=CHALLENGE
+            printf '%-45s HTTP %s | %sB | title="%s" | %s\n' "$u" "$code" "$bytes" "$title" "$ch"
+          done
