@@ -19,6 +19,21 @@
       "name": "Arquivo Surreal",
       "url": "https://arquivo.surrealgroup.com.br/",
       "expect": "Arquivo Surreal"
+    },
+    {
+      "name": "Hub Surreal Group",
+      "url": "https://surrealgroup.com.br/hub/",
+      "expect": "Hub Surreal Group"
+    },
+    {
+      "name": "Hub de Copywriting",
+      "url": "https://surrealgroup.com.br/hub/copy/",
+      "expect": "Hub de Copywriting"
+    },
+    {
+      "name": "Pulso / Nucleo",
+      "url": "https://surrealgroup.com.br/hub/pulso/",
+      "expect": "Pulso"
     }
   ]
 }
