@@ -5,20 +5,26 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Ver se o runner do GitHub enxerga o Hub (ou pega desafio cPGuard)
+      - name: Descobrir caminhos reais dos apps do Hub (do runner GitHub)
         run: |
           set -uo pipefail
           UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
           for u in \
             https://surrealgroup.com.br/hub/ \
-            https://surrealgroup.com.br/pulso/ \
             https://surrealgroup.com.br/hub/copy/ \
+            https://surrealgroup.com.br/hub/pulso/ \
+            https://surrealgroup.com.br/hub/nucleo/ \
             https://surrealgroup.com.br/hub/cliente/ \
-            https://surrealgroup.com.br/nucleo/ ; do
+            https://surrealgroup.com.br/hub/clientes/ \
+            https://surrealgroup.com.br/hub/links/ \
+            https://surrealgroup.com.br/hub/agentes/ \
+            https://surrealgroup.com.br/hub/educacao/ \
+            https://projetos.surrealgroup.com.br/pulso/ \
+            https://projetos.surrealgroup.com.br/nucleo/ \
+            https://projetos.surrealgroup.com.br/nucleo-operacao/ ; do
             body="$(curl -sS -L --max-time 25 -A "$UA" "$u" 2>/dev/null || true)"
             code="$(curl -sS -o /dev/null -w '%{http_code}' -L --max-time 25 -A "$UA" "$u" 2>/dev/null || echo 000)"
             bytes="$(printf '%s' "$body" | wc -c | tr -d ' ')"
-            title="$(printf '%s' "$body" | tr -d '\n' | grep -oiE '<title>[^<]*</title>' | head -1 | sed 's/<[^>]*>//g')"
-            ch=nao; printf '%s' "$body" | grep -qiE 'security check|cpguard|just a moment|challenge-platform' && ch=CHALLENGE
-            printf '%-45s HTTP %s | %sB | title="%s" | %s\n' "$u" "$code" "$bytes" "$title" "$ch"
+            title="$(printf '%s' "$body" | tr -d '\n' | grep -oiE '<title>[^<]*</title>' | head -1 | sed 's/<[^>]*>//g' | tr -d '\n')"
+            printf 'RESULT %-48s HTTP %s | %sB | title=[%s]\n' "$u" "$code" "$bytes" "$title"
           done
