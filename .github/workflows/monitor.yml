@@ -68,6 +68,17 @@ jobs:
             echo "$name -> HTTP $code (${tt}s) up=$up"
           done
 
+          # fecha issue orfa: site que saiu do sites.json nao e mais checado, entao fecha aqui
+          current="$(jq -r '.sites[].name' sites.json | while IFS= read -r n; do printf '%s' "$n" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-'; echo; done)"
+          for num in $(gh issue list --state open --json number,labels --jq '.[] | select(any(.labels[].name; startswith("downtime:"))) | .number' 2>/dev/null); do
+            lbl="$(gh issue view "$num" --json labels --jq '.labels[].name | select(startswith("downtime:"))' 2>/dev/null | head -1)"
+            sl="${lbl#downtime:}"
+            if ! printf '%s\n' "$current" | grep -qx "$sl"; then
+              gh issue comment "$num" --body "Site tirado do monitor as $ts; fechando." >/dev/null 2>&1 || true
+              gh issue close "$num" >/dev/null 2>&1 || true
+            fi
+          done
+
           # commit do historico mantem o agendamento vivo (o GitHub desliga cron de repo inativo)
           git config user.name "surreal-uptime-bot"
           git config user.email "uptime@users.noreply.github.com"
