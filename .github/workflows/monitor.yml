@@ -1,0 +1,76 @@
+name: monitor
+# Monitor de uptime dos sites oficiais da Surreal Group e do Commercial Group.
+# Roda no GitHub (repo publico = Actions gratis e ilimitado), bate em cada URL de sites.json,
+# grava o historico e ABRE UMA ISSUE quando um site cai (e FECHA sozinha quando volta).
+# NAO publica nada e NAO toca em producao: so observa o site NO AR. O alerta chega pela
+# notificacao de issue do GitHub (e-mail), sem precisar de nenhum segredo ou conta de terceiro.
+# Limite honesto: o cron do GitHub tem granularidade grossa (pode atrasar 5 a 15 min); e um
+# alerta de "site caiu ha um tempo", nao sub-minuto. Para sub-5-min + Discord/SMS, ver o README.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checar cada site e alertar por issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          mkdir -p history
+          ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          count="$(jq '.sites | length' sites.json)"
+          for i in $(seq 0 $((count-1))); do
+            name="$(jq -r ".sites[$i].name" sites.json)"
+            url="$(jq -r ".sites[$i].url" sites.json)"
+            slug="$(printf '%s' "$name" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')"
+
+            # 3 tentativas com pausa, para nao disparar por soluco passageiro
+            code=000; tt=0
+            for a in 1 2 3; do
+              out="$(curl -sS -o /dev/null -w '%{http_code} %{time_total}' -L --max-time 25 "$url" 2>/dev/null || echo '000 0')"
+              code="${out%% *}"; tt="${out##* }"
+              case "$code" in 2*|3*) break;; esac
+              sleep 5
+            done
+            up=0; case "$code" in 2*|3*) up=1;; esac
+            echo "$ts,$code,$tt,$up" >> "history/$slug.csv"
+
+            num="$(gh issue list --state open --label "downtime:$slug" --json number --jq '.[0].number' 2>/dev/null || true)"
+            if [ "$up" = "0" ]; then
+              if [ -z "$num" ]; then
+                gh label create "downtime:$slug" --color B60205 --description "Site $name fora do ar" >/dev/null 2>&1 || true
+                gh issue create --title "monitor: $name fora do ar" --label "downtime:$slug" \
+                  --body "O monitor nao obteve resposta boa de $url em 3 tentativas as $ts (ultimo codigo HTTP: $code). Verifique o site no ar. Esta issue fecha sozinha quando o site voltar." >/dev/null 2>&1 || true
+              else
+                gh issue comment "$num" --body "Ainda fora as $ts (codigo $code)." >/dev/null 2>&1 || true
+              fi
+            else
+              if [ -n "$num" ]; then
+                gh issue comment "$num" --body "Voltou as $ts (codigo $code, ${tt}s). Fechando." >/dev/null 2>&1 || true
+                gh issue close "$num" >/dev/null 2>&1 || true
+              fi
+            fi
+            echo "$name -> HTTP $code (${tt}s) up=$up"
+          done
+
+          # commit do historico mantem o agendamento vivo (o GitHub desliga cron de repo inativo)
+          git config user.name "surreal-uptime-bot"
+          git config user.email "uptime@users.noreply.github.com"
+          git add history
+          git commit -m "monitor: historico $ts [skip ci]" >/dev/null 2>&1 || echo "sem mudanca no historico"
+          git push || true
